@@ -1,6 +1,8 @@
 import SGConfig
 import SGAPIWebSettings
 import SGLogging
+import SGSimpleSettings
+import SGStrings
 import Foundation
 import UIKit
 @preconcurrency import WebKit
@@ -517,7 +519,30 @@ public final class WebAppController: ViewController, AttachmentContainable {
             webView.scrollView.insertSubview(self.topOverscrollNode.view, at: 0)
         }
         
+        private var ayuGuardPassed = false
+
         private func load(url: URL) {
+            if !self.ayuGuardPassed, let controller = self.controller, AyuGramLinkSafety.shouldWarnMiniApp(botId: controller.botId.id._internalGetInt64Value()) {
+                let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
+                let locale = presentationData.strings.baseLanguageCode
+                let botId = controller.botId.id._internalGetInt64Value()
+                let alert = textAlertController(context: self.context, title: i18n("Ayu.Guard.MiniAppTitle", locale), text: i18n("Ayu.Guard.MiniAppText", locale, AyuGramLinkSafety.systemVersionText), actions: [
+                    TextAlertAction(type: .genericAction, title: presentationData.strings.Common_Cancel, action: { [weak controller] in
+                        controller?.dismiss()
+                    }),
+                    TextAlertAction(type: .genericAction, title: i18n("Ayu.Guard.MiniAppAlways", locale), action: { [weak self] in
+                        AyuGramLinkSafety.allowMiniApp(botId: botId)
+                        self?.ayuGuardPassed = true
+                        self?.load(url: url)
+                    }),
+                    TextAlertAction(type: .defaultAction, title: i18n("Ayu.Guard.MiniAppOnce", locale), action: { [weak self] in
+                        self?.ayuGuardPassed = true
+                        self?.load(url: url)
+                    })
+                ], actionLayout: .vertical, dismissOnOutsideTap: false)
+                controller.present(alert, in: .window(.root))
+                return
+            }
             /*#if DEBUG
             if "".isEmpty {
                 if #available(iOS 16.0, *) {

@@ -396,6 +396,22 @@ export class Stats {
     if (request.method === 'GET' && url.pathname === '/bans') {
       return Response.json(await this.bans());
     }
+    if (request.method === 'GET' && url.pathname === '/linkblock') {
+      return Response.json((await storage.get('linkblock')) || []);
+    }
+    if (request.method === 'POST' && (url.pathname === '/linkblock/add' || url.pathname === '/linkblock/remove')) {
+      const body = await request.json().catch(() => ({}));
+      const host = typeof body.host === 'string' ? body.host : '';
+      if (!host) {
+        return new Response('bad request\n', { status: 400 });
+      }
+      const list = ((await storage.get('linkblock')) || []).filter((item) => item.host !== host);
+      if (url.pathname === '/linkblock/add') {
+        list.push({ host, time: now });
+      }
+      await storage.put('linkblock', list.slice(-5000));
+      return Response.json({ ok: true, count: list.length });
+    }
     if (request.method === 'POST' && url.pathname.startsWith('/ban-id/')) {
       const [, , action, id] = url.pathname.split('/');
       if (!/^[1-9][0-9]{0,19}$/.test(id || '')) {

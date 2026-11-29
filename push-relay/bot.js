@@ -1,6 +1,7 @@
 import { paymentHealth, paymentHealthText } from './badges.js';
 import { profileAdmin, profileVerify } from './profile.js';
 import { marketCallback, marketPendingText } from './market.js';
+import { BUILTIN_DANGEROUS_HOSTS, normalizeHost, resetLinkCache } from './links.js';
 import { BAN_REASONS, COPY_REASONS, OFFICIAL_REPO, copyMenu, copyMessage, reasonLabel, reasonNote, reportMessage, statsStub } from './stats.js';
 
 const kyiv = new Intl.DateTimeFormat('ru-RU', { timeZone: 'Europe/Kyiv', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -131,6 +132,28 @@ export function detailsText(review) {
     lines.push('сборка ' + (report.build || '?') + ' · ' + report.source + ' · ' + report.status + ' · ' + report.country);
   }
   return lines.join('\n').slice(0, 4000);
+}
+
+async function linkCommand(env, owner, text) {
+  const [command, raw] = text.trim().split(/\s+/);
+  const name = command.replace(/@.*$/, '');
+  if (name === '/links') {
+    const response = await stats(env, '/linkblock', 'GET');
+    const list = response && response.ok ? await response.json() : [];
+    const own = list.map((item) => item.host);
+    const lines = ['Опасные домены (ссылки на них AyuGram открывает только после предупреждения):', '', 'Встроенные: ' + BUILTIN_DANGEROUS_HOSTS.join(', '), '', own.length ? 'Твои (' + own.length + '): ' + own.slice(-100).join(', ') : 'Твоих пока нет.', '', '/blocklink домен — добавить, /unblocklink домен — убрать.'];
+    await telegram(env, 'sendMessage', { chat_id: owner, text: lines.join('\n').slice(0, 4000), link_preview_options: { is_disabled: true } });
+    return;
+  }
+  const host = normalizeHost(raw);
+  if (!host) {
+    await telegram(env, 'sendMessage', { chat_id: owner, text: 'Напиши домен: ' + name + ' example.com' });
+    return;
+  }
+  const remove = name === '/unblocklink';
+  const response = await stats(env, remove ? '/linkblock/remove' : '/linkblock/add', 'POST', { host });
+  resetLinkCache();
+  await telegram(env, 'sendMessage', { chat_id: owner, text: response && response.ok ? (remove ? '✅ Убран из опасных: ' : '⛔ Добавлен в опасные: ') + host : 'Не получилось, попробуй ещё раз', link_preview_options: { is_disabled: true } });
 }
 
 async function stats(env, path, method, body) {
@@ -542,6 +565,8 @@ export async function handleBot(request, env, ctx) {
           const texts = { block: '⛔ Профиль стёрт (фейк-NFT, юзернеймы, фон), менять его больше нельзя: ID ', unblock: '✅ Запрет на профиль снят: ID ', background: '🗑 Фон профиля удалён: ID ' };
           await telegram(env, 'sendMessage', { chat_id: owner, text: done ? texts[action] + id : 'Не получилось, попробуй ещё раз' });
         }
+      } else if (/^\/(un)?blocklink(\s|$|@)/.test(message.text) || /^\/links(\s|$|@)/.test(message.text)) {
+        await linkCommand(env, owner, message.text);
       } else if (/^\/(un)?ban(\s|$)/.test(message.text)) {
         await banById(env, owner, message.text);
       } else if (message.text.startsWith('/cancel')) {
@@ -557,7 +582,7 @@ export async function handleBot(request, env, ctx) {
           await telegram(env, 'sendMessage', { chat_id: owner, text: '⛔ Готово. Причина: ' + note });
         }
       } else if (message.text.startsWith('/start')) {
-        await telegram(env, 'sendMessage', { chat_id: owner, text: 'Готов. Жалобы на скам и заявки в маркетплейс плагинов приходят сюда. /bans — список банов и блокировок с кнопками снятия. /market — плагины, которые ждут проверки.' });
+        await telegram(env, 'sendMessage', { chat_id: owner, text: 'Готов. Жалобы на скам и заявки в маркетплейс плагинов приходят сюда. /bans — список банов и блокировок с кнопками снятия. /market — плагины, которые ждут проверки. /links — опасные домены, /blocklink домен — добавить, /unblocklink домен — убрать.' });
       }
     }
   })().catch((error) => console.log('bot update failed: ' + error));

@@ -13,6 +13,7 @@ import { handleStats, ipTag } from './stats.js';
 import { handleBot } from './bot.js';
 import { handleProfile } from './profile.js';
 import { handleMarket, isMarketRequest, marketSweep } from './market.js';
+import { handleLinks } from './links.js';
 
 export { Stats } from './stats.js';
 export { Profiles } from './profile.js';
@@ -46,7 +47,7 @@ function allowRequest(request, pathname) {
     return true;
   }
 
-  const route = pathname === '/ai/guide' ? { key: 'guide', capacity: 20, refillPerSecond: 1 } : pathname.startsWith('/test/') ? { key: 'test', capacity: 2, refillPerSecond: 0.1 } : null;
+  const route = pathname === '/ai/guide' ? { key: 'guide', capacity: 20, refillPerSecond: 1 } : pathname.startsWith('/test/') ? { key: 'test', capacity: 2, refillPerSecond: 0.1 } : pathname.startsWith('/links/') ? { key: 'links', capacity: 60, refillPerSecond: 1 } : null;
   if (!route) {
     return true;
   }
@@ -1392,6 +1393,9 @@ export default {
     }
     if (url.pathname.startsWith('/stats/')) {
       return handleStats(request, env, url, ctx);
+    }
+    if (url.pathname.startsWith('/links/')) {
+      return handleLinks(request, env, url);
     }
     // Open /test/<Bark key> in a browser to send a test notification and see Bark's answer.
     if (request.method === 'GET' && url.pathname.startsWith('/test/')) {

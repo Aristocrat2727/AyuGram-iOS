@@ -59,6 +59,8 @@ func ayuGramStartSecurity(context: AccountContext) {
     ayuGramPresentPrereleaseIfNeeded()
     ayuGramPresentBlockIfNeeded(context: context)
     ayuGramPresentWarningIfNeeded(context: context)
+    ayuGramPresentVulnerableNoticeIfNeeded(context: context)
+    AyuGramSessionGuard.shared.start(context: context)
 }
 
 private var ayuGramAccountsDisposable: Disposable?
