@@ -396,6 +396,18 @@ export class Stats {
     if (request.method === 'GET' && url.pathname === '/bans') {
       return Response.json(await this.bans());
     }
+    if (request.method === 'POST' && (url.pathname === '/repo-block/block' || url.pathname === '/repo-block/unblock')) {
+      const repo = String(url.searchParams.get('repo') || '').toLowerCase();
+      if (!/^[a-z0-9-]{1,39}\/[a-z0-9._-]{1,100}$/.test(repo) || repo === OFFICIAL_REPO.toLowerCase()) {
+        return new Response('bad request\n', { status: 400 });
+      }
+      if (url.pathname === '/repo-block/block') {
+        await storage.put('blk:r:' + repo, { time: now, repo, ...reasonRecord(copyReasonCode, url.searchParams) });
+      } else {
+        await storage.delete('blk:r:' + repo);
+      }
+      return Response.json({ ok: true, repo });
+    }
     if (request.method === 'GET' && url.pathname === '/linkblock') {
       return Response.json((await storage.get('linkblock')) || []);
     }
@@ -625,7 +637,14 @@ export class Stats {
       copies.push({ cid, kind: record ? record.kind : '', repo: record ? record.repo : '', team: record && record.details ? record.details.team : '', time, reason, note });
     }
     copies.sort((a, b) => b.time - a.time);
-    return { accounts, copies };
+    const repos = [];
+    for (const [, value] of await storage.list({ prefix: 'blk:r:' })) {
+      if (value && value.repo && !value.cid) {
+        repos.push({ repo: value.repo, time: value.time || 0, reason: value.reason || 'other', note: value.note || '' });
+      }
+    }
+    repos.sort((a, b) => b.time - a.time);
+    return { accounts, copies, repos };
   }
 
   async copy(cid) {
