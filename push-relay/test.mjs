@@ -854,6 +854,7 @@ async function testAbuseLimits() {
 }
 await testModerationSignature();
 await testLinks();
+await testRepoBlock();
 async function testModerationSignature() {
   const data = new Map();
   const storage = {
@@ -1894,4 +1895,43 @@ async function testLinks() {
   }
   assert.ok(limited > 0, 'Link checks are rate limited per address');
   console.log('push relay: link checks flag known exploit domains by hash prefix, the owner manages the list');
+}
+
+async function testRepoBlock() {
+  const data = new Map();
+  const storage = {
+    async get(k) { if (Array.isArray(k)) { return new Map(k.map((key) => [key, data.get(key)])); } return data.get(k); },
+    async put(k, v) { if (typeof k === 'object') { for (const [key, value] of Object.entries(k)) data.set(key, value); } else { data.set(k, v); } },
+    async delete(keys) { for (const k of [].concat(keys)) data.delete(k); },
+    async list({ prefix }) { return new Map([...data].filter(([k]) => k.startsWith(prefix)).sort()); },
+  };
+  const object = new Stats({ storage });
+  const STATS = { idFromName(name) { return name; }, get() { return { fetch: (url, init) => object.fetch(new Request(url, init)) }; } };
+  const env = { STATS, REPORT_BOT_TOKEN: '1:a', REPORT_CHAT_ID: '1272887902', REPORT_WEBHOOK_SECRET: 'h' };
+  const real = globalThis.fetch;
+  const telegram = [];
+  globalThis.fetch = async (url, init) => { telegram.push(init && init.body ? JSON.parse(init.body) : null); return new Response('{"ok":true}'); };
+  const status = async (repo) => (await object.fetch(new Request('https://stats.ayugram.invalid/status', { method: 'POST', body: JSON.stringify({ id: 'install-0001', accounts: [], check: { repo, build: 219701 } }) }))).json();
+  try {
+    const hook = (text, from = 1272887902) => worker.fetch(new Request('https://relay.example/tg/hook', { method: 'POST', headers: { 'x-telegram-bot-api-secret-token': 'h' }, body: JSON.stringify({ message: { from: { id: from }, chat: { id: from }, text } }) }), env);
+    assert.equal((await status('pengwnenok/AyuGram-iOS')).blocked, false);
+    await hook('/blockrepo https://github.com/pengwnenok/AyuGram-iOS фейковые покупки подарков');
+    const blocked = await status('pengwnenok/AyuGram-iOS');
+    assert.equal(blocked.blocked, true, 'Every build from a blocked repository is blocked');
+    assert.equal(blocked.blockReason, 'фейковые покупки подарков', 'The owner writes their own reason');
+    assert.equal((await status('someone/AyuGram-iOS')).blocked, false, 'Other forks are not affected');
+    await hook('/blockrepo mapix3/AyuGram-iOS');
+    assert.equal((await status('mapix3/AyuGram-iOS')).blocked, false, 'The official repository cannot be blocked');
+    await hook('/blockrepo other/fork-repo', 555);
+    assert.equal((await status('other/fork-repo')).blocked, false, 'Only the owner can block repositories');
+    await hook('/blockrepo plain/fork');
+    assert.equal((await status('plain/fork')).blockReason, 'fork', 'Without a reason the fork reason is used');
+    await hook('/bans');
+    assert.ok(telegram.some((body) => body && String(body.text).includes('github.com/pengwnenok/ayugram-ios')), 'Blocked repositories are listed in /bans');
+    await hook('/unblockrepo pengwnenok/AyuGram-iOS');
+    assert.equal((await status('pengwnenok/AyuGram-iOS')).blocked, false, 'A repository block can be lifted');
+  } finally {
+    globalThis.fetch = real;
+  }
+  console.log('push relay: the owner blocks every build of a fork by repository with an own reason');
 }

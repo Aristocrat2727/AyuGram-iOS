@@ -134,6 +134,33 @@ export function detailsText(review) {
   return lines.join('\n').slice(0, 4000);
 }
 
+function repoName(value) {
+  const match = /^(?:https?:\/\/)?(?:www\.)?(?:github\.com\/)?([A-Za-z0-9-]{1,39})\/([A-Za-z0-9._-]{1,100}?)(?:\.git)?\/?$/.exec(String(value || '').trim());
+  return match ? (match[1] + '/' + match[2]).toLowerCase() : '';
+}
+
+async function repoCommand(env, owner, text) {
+  const trimmed = text.trim();
+  const [command, raw] = trimmed.split(/\s+/);
+  const name = command.replace(/@.*$/, '');
+  const repo = repoName(raw);
+  if (!repo) {
+    await telegram(env, 'sendMessage', { chat_id: owner, text: 'Напиши репозиторий: ' + name + ' владелец/репо' + (name === '/blockrepo' ? ' причина (необязательно)' : '') });
+    return;
+  }
+  if (repo === OFFICIAL_REPO.toLowerCase()) {
+    await telegram(env, 'sendMessage', { chat_id: owner, text: 'Это официальный репозиторий, его блокировать нельзя.' });
+    return;
+  }
+  const unblock = name === '/unblockrepo';
+  const note = unblock ? '' : reasonNote(trimmed.slice(trimmed.indexOf(raw) + raw.length).trim());
+  const query = '?repo=' + encodeURIComponent(repo) + (note ? '&note=' + encodeURIComponent(note) : '&reason=fork');
+  const response = await stats(env, (unblock ? '/repo-block/unblock' : '/repo-block/block') + query, 'POST');
+  const ok = response && response.ok;
+  const text2 = unblock ? '✅ Блокировка снята: github.com/' + repo : '⛔ Заблокированы все сборки из github.com/' + repo + '\nПричина: ' + reasonLabel(note ? 'custom' : 'fork', note) + '\nПри запуске они покажут экран скам-копии.';
+  await telegram(env, 'sendMessage', { chat_id: owner, text: ok ? text2 : 'Не получилось, попробуй ещё раз', link_preview_options: { is_disabled: true } });
+}
+
 async function linkCommand(env, owner, text) {
   const [command, raw] = text.trim().split(/\s+/);
   const name = command.replace(/@.*$/, '');
@@ -228,6 +255,15 @@ function bansText(data) {
   lines.push('Заблокированные копии (' + data.copies.length + '):');
   if (data.copies.length) {
     data.copies.forEach((copy) => lines.push('• ' + copyLabel(copy) + ' · ' + when(copy.time) + ' · ' + reasonLabel(copy.reason, copy.note)));
+  } else {
+    lines.push('нет');
+  }
+  const repos = data.repos || [];
+  lines.push('');
+  lines.push('Заблокированные репозитории (' + repos.length + '):');
+  if (repos.length) {
+    repos.forEach((item) => lines.push('• github.com/' + item.repo + ' · ' + when(item.time) + ' · ' + reasonLabel(item.reason, item.note)));
+    lines.push('Снять: /unblockrepo владелец/репо');
   } else {
     lines.push('нет');
   }
@@ -565,6 +601,8 @@ export async function handleBot(request, env, ctx) {
           const texts = { block: '⛔ Профиль стёрт (фейк-NFT, юзернеймы, фон), менять его больше нельзя: ID ', unblock: '✅ Запрет на профиль снят: ID ', background: '🗑 Фон профиля удалён: ID ' };
           await telegram(env, 'sendMessage', { chat_id: owner, text: done ? texts[action] + id : 'Не получилось, попробуй ещё раз' });
         }
+      } else if (/^\/(un)?blockrepo(\s|$|@)/.test(message.text)) {
+        await repoCommand(env, owner, message.text);
       } else if (/^\/(un)?blocklink(\s|$|@)/.test(message.text) || /^\/links(\s|$|@)/.test(message.text)) {
         await linkCommand(env, owner, message.text);
       } else if (/^\/(un)?ban(\s|$)/.test(message.text)) {
@@ -582,7 +620,7 @@ export async function handleBot(request, env, ctx) {
           await telegram(env, 'sendMessage', { chat_id: owner, text: '⛔ Готово. Причина: ' + note });
         }
       } else if (message.text.startsWith('/start')) {
-        await telegram(env, 'sendMessage', { chat_id: owner, text: 'Готов. Жалобы на скам и заявки в маркетплейс плагинов приходят сюда. /bans — список банов и блокировок с кнопками снятия. /market — плагины, которые ждут проверки. /links — опасные домены, /blocklink домен — добавить, /unblocklink домен — убрать.' });
+        await telegram(env, 'sendMessage', { chat_id: owner, text: 'Готов. Жалобы на скам и заявки в маркетплейс плагинов приходят сюда. /bans — список банов и блокировок с кнопками снятия. /market — плагины, которые ждут проверки. /links — опасные домены, /blocklink домен — добавить, /unblocklink домен — убрать. /blockrepo владелец/репо причина — заблокировать все сборки из чужого репозитория, /unblockrepo — снять.' });
       }
     }
   })().catch((error) => console.log('bot update failed: ' + error));
