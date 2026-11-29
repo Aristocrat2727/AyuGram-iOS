@@ -24,6 +24,7 @@ private enum AyuScreenToggle: Equatable {
     case history, premium
     case scheduleInGhost, disableAds, disableLinkWarning, disableGreeting, dimDeleted, repeatMessage, confirmStickers, confirmGifs, confirmRead
     case anonymousStats, assistantBubble, disableLiquidGlass, chatCopilot, styleLearning
+    case checkLinks, scriptGuard, sessionGuard
 }
 
 private enum AyuScreenLink: Equatable {
@@ -211,8 +212,12 @@ private func ayuScreenEntries(data: PresentationData, privacy: AyuGramPrivacySet
     entries.append(.header(id: 690, section: .security, text: s("Ayu.SecuritySection")))
     entries.append(.link(id: 691, section: .security, link: .buildInfo, symbol: security.status == .official ? "checkmark.shield.fill" : "exclamationmark.shield.fill", tint: security.status == .official ? .green : (security.status == .modified ? .red : .gray), title: s("Ayu.BuildStatus"), label: ayuGramBuildStatusTitle(security.status, locale: data.strings.baseLanguageCode)))
     entries.append(.link(id: 692, section: .security, link: .reportScam, symbol: "exclamationmark.bubble.fill", tint: .orange, title: s("Ayu.ReportScam"), label: ""))
-    entries.append(.toggle(id: 693, section: .security, key: .anonymousStats, symbol: "chart.bar.fill", tint: .indigo, title: s("Ayu.AnonymousStats"), subtitle: nil, value: extra.anonymousStats, enabled: true))
-    entries.append(.footer(id: 694, section: .security, text: s("Ayu.AnonymousStatsInfo")))
+    entries.append(.toggle(id: 693, section: .security, key: .checkLinks, symbol: "link.badge.plus", tint: .red, title: s("Ayu.Guard.CheckLinks"), subtitle: s("Ayu.Guard.CheckLinksInfo"), value: AyuGramLinkSafety.checkLinks, enabled: true))
+    let vulnerable = AyuGramLinkSafety.isVulnerableSystem
+    entries.append(.toggle(id: 694, section: .security, key: .scriptGuard, symbol: vulnerable ? "exclamationmark.triangle.fill" : "checkmark.shield.fill", tint: vulnerable ? .red : .green, title: s("Ayu.Guard.Script"), subtitle: i18n(vulnerable ? "Ayu.Guard.ScriptVulnerable" : "Ayu.Guard.ScriptSafe", data.strings.baseLanguageCode, AyuGramLinkSafety.systemVersionText), value: AyuGramLinkSafety.scriptGuard, enabled: true))
+    entries.append(.toggle(id: 695, section: .security, key: .sessionGuard, symbol: "person.badge.key.fill", tint: .orange, title: s("Ayu.Guard.Session"), subtitle: s("Ayu.Guard.SessionInfo"), value: AyuGramLinkSafety.sessionGuard, enabled: true))
+    entries.append(.toggle(id: 697, section: .security, key: .anonymousStats, symbol: "chart.bar.fill", tint: .indigo, title: s("Ayu.AnonymousStats"), subtitle: nil, value: extra.anonymousStats, enabled: true))
+    entries.append(.footer(id: 698, section: .security, text: s("Ayu.AnonymousStatsInfo")))
 
     entries.append(.header(id: 700, section: .support, text: s("Ayu.SupportSection")))
     entries.append(.link(id: 710, section: .support, link: .channel, symbol: "paperplane.fill", tint: .blue, title: s("Ayu.SupportChannel"), label: ""))
@@ -254,6 +259,9 @@ private func ayuScreenApplyToggle(context: AccountContext, key: AyuScreenToggle,
     case .confirmGifs: settings.updateExtra { $0.confirmGifs = value }
     case .confirmRead: settings.updateExtra { $0.confirmReadReceipt = value }
     case .anonymousStats: settings.updateExtra { $0.anonymousStats = value }
+    case .checkLinks: AyuGramLinkSafety.checkLinks = value
+    case .scriptGuard: AyuGramLinkSafety.scriptGuard = value
+    case .sessionGuard: AyuGramLinkSafety.sessionGuard = value
     case .assistantBubble: settings.updateExtra { $0.assistantBubble = value }
     case .chatCopilot: settings.updateExtra { $0.chatCopilot = value }
     case .styleLearning: AyuGramStyleLearning.enabled = value
@@ -573,6 +581,9 @@ private let ayuDeepToggles: [(String, AyuScreenToggle, String, Bool)] = [
     ("stylelearning", .styleLearning, "Ayu.AIStyleLearn", false),
     ("localpremium", .premium, "Ayu.LocalPremium", false),
     ("anonymousstats", .anonymousStats, "Ayu.AnonymousStats", false),
+    ("checklinks", .checkLinks, "Ayu.Guard.CheckLinks", false),
+    ("scriptguard", .scriptGuard, "Ayu.Guard.Script", false),
+    ("sessionguard", .sessionGuard, "Ayu.Guard.Session", false),
     ("disableliquidglass", .disableLiquidGlass, "Ayu.DisableLiquidGlass", true)
 ]
 

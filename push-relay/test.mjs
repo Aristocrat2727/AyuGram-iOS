@@ -853,6 +853,7 @@ async function testAbuseLimits() {
   console.log('push relay: abuse limits hold per address and the paid assistant is off');
 }
 await testModerationSignature();
+await testLinks();
 async function testModerationSignature() {
   const data = new Map();
   const storage = {
@@ -1841,4 +1842,56 @@ async function testMarket() {
   } finally {
     globalThis.fetch = real;
   }
+}
+
+async function testLinks() {
+  const { hostHash, normalizeHost } = await import('./links.js');
+  const data = new Map();
+  const storage = {
+    async get(k) { return data.get(k); },
+    async put(k, v) { data.set(k, v); },
+    async delete(keys) { for (const k of [].concat(keys)) data.delete(k); },
+    async list({ prefix }) { return new Map([...data].filter(([k]) => k.startsWith(prefix)).sort()); },
+  };
+  const object = new Stats({ storage });
+  const STATS = { idFromName(name) { return name; }, get() { return { fetch: (url, init) => object.fetch(new Request(url, init)) }; } };
+  const env = { STATS, REPORT_BOT_TOKEN: '1:a', REPORT_CHAT_ID: '1272887902', REPORT_WEBHOOK_SECRET: 'h' };
+  const check = async (host) => {
+    const hash = await hostHash(normalizeHost(host));
+    const response = await worker.fetch(new Request('https://relay.example/links/check?p=' + hash.slice(0, 8), { headers: { 'cf-connecting-ip': '203.0.113.50' } }), env);
+    assert.equal(response.status, 200);
+    return (await response.json()).hashes.includes(hash);
+  };
+  assert.equal(normalizeHost('https://WWW.Snapshare.Chat:443/x?y'), 'snapshare.chat');
+  assert.equal(normalizeHost('javascript:alert(1)'), '');
+  assert.ok(await check('snapshare.chat'), 'Known exploit domains are flagged');
+  assert.ok(await check('static.cdncounter.net'));
+  assert.ok(!(await check('telegram.org')), 'Ordinary domains are not flagged');
+  const real = globalThis.fetch;
+  const telegram = [];
+  globalThis.fetch = async (url, init) => { telegram.push({ url: String(url), json: init && init.body ? JSON.parse(init.body) : null }); return new Response('{"ok":true}'); };
+  try {
+    const hook = (text, from = 1272887902) => worker.fetch(new Request('https://relay.example/tg/hook', { method: 'POST', headers: { 'x-telegram-bot-api-secret-token': 'h' }, body: JSON.stringify({ message: { from: { id: from }, chat: { id: from }, text } }) }), env);
+    await hook('/blocklink https://evil-sample.example/path');
+    assert.ok(await check('evil-sample.example'), 'The owner can add a domain from the bot');
+    await hook('/blocklink other-sample.example', 555);
+    assert.ok(!(await check('other-sample.example')), 'Only the owner can add domains');
+    await hook('/links');
+    assert.ok(telegram.some((item) => item.json && String(item.json.text).includes('evil-sample.example')));
+    await hook('/unblocklink evil-sample.example');
+    assert.ok(!(await check('evil-sample.example')), 'The owner can remove a domain');
+  } finally {
+    globalThis.fetch = real;
+  }
+  const bad = await worker.fetch(new Request('https://relay.example/links/check?p=xyz', { headers: { 'cf-connecting-ip': '203.0.113.50' } }), env);
+  assert.equal(bad.status, 400);
+  const ip = await (await worker.fetch(new Request('https://relay.example/links/ip', { headers: { 'cf-connecting-ip': '198.51.100.4', 'cf-ipcountry': 'UA' } }), env)).json();
+  assert.deepEqual(ip, { ip: '198.51.100.4', country: 'UA' }, 'The client learns its own address and country');
+  let limited = 0;
+  for (let i = 0; i < 80; i += 1) {
+    const response = await worker.fetch(new Request('https://relay.example/links/ip', { headers: { 'cf-connecting-ip': '198.51.100.99' } }), env);
+    limited += response.status === 429 ? 1 : 0;
+  }
+  assert.ok(limited > 0, 'Link checks are rate limited per address');
+  console.log('push relay: link checks flag known exploit domains by hash prefix, the owner manages the list');
 }

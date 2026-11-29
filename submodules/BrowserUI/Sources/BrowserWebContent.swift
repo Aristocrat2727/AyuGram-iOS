@@ -26,6 +26,8 @@ import AlertComponent
 import UIKitRuntimeUtils
 import AuthConfirmationScreen
 import WalletContext
+import SGSimpleSettings
+import SGStrings
 
 private final class TonSchemeHandler: NSObject, WKURLSchemeHandler {
     private final class PendingTask {
@@ -962,6 +964,13 @@ final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKU
                         self.context.sharedContext.openExternalUrl(context: self.context, urlContext: .generic, url: url, forceExternal: true, presentationData: self.presentationData, navigationController: nil, dismissInput: {})
                     } else {
                         self.updatePendingMainFrameUrl(for: navigationAction)
+                        let documentHost = (navigationAction.request.mainDocumentURL ?? navigationAction.request.url)?.host
+                        if #available(iOS 14.0, *), AyuGramLinkSafety.shouldBlockScript(host: documentHost) {
+                            preferences.allowsContentJavaScript = false
+                            if navigationAction.targetFrame?.isMainFrame ?? true, let host = documentHost {
+                                self.ayuShowScriptBlocked(host: host)
+                            }
+                        }
                         decisionHandler(.allow, preferences)
                     }
                 }
@@ -1552,6 +1561,25 @@ final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKU
         completionHandler(configuration)
     }
     
+    private var ayuNotifiedScriptHosts = Set<String>()
+
+    private func ayuShowScriptBlocked(host: String) {
+        guard let normalized = AyuGramLinkSafety.normalizedHost(host), !self.ayuNotifiedScriptHosts.contains(normalized) else {
+            return
+        }
+        self.ayuNotifiedScriptHosts.insert(normalized)
+        let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
+        let locale = presentationData.strings.baseLanguageCode
+        let text = i18n("Ayu.Guard.ScriptBlocked", locale, normalized, AyuGramLinkSafety.systemVersionText)
+        self.present(UndoOverlayController(presentationData: presentationData, content: .info(title: nil, text: text, timeout: 8.0, customUndoText: i18n("Ayu.Guard.ScriptEnable", locale)), elevatedLayout: false, position: .bottom, action: { [weak self] action in
+            if case .undo = action {
+                AyuGramLinkSafety.allowScript(host: normalized)
+                self?.webView.reload()
+            }
+            return true
+        }), nil)
+    }
+
     private func presentDownloadConfirmation(fileName: String, proceed: @escaping (Bool) -> Void) {
         let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
         var completed = false

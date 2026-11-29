@@ -382,7 +382,9 @@ func openExternalUrlImpl(context: AccountContext, urlContext: OpenURLContext, ur
         })
         return
     }
-    ayuGramOpenExternalUrlDirect(context: context, urlContext: urlContext, url: url, forceExternal: forceExternal, presentationData: presentationData, navigationController: navigationController, dismissInput: dismissInput)
+    ayuGramGuardExternalLink(context: context, url: url, presentationData: presentationData, proceed: {
+        ayuGramOpenExternalUrlDirect(context: context, urlContext: urlContext, url: url, forceExternal: forceExternal, presentationData: presentationData, navigationController: navigationController, dismissInput: dismissInput)
+    })
 }
 
 private func ayuGramOpenExternalUrlDirect(context: AccountContext, urlContext: OpenURLContext, url: String, forceExternal: Bool, presentationData: PresentationData, navigationController: NavigationController?, dismissInput: @escaping () -> Void) {
