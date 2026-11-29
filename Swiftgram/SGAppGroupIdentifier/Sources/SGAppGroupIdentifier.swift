@@ -55,8 +55,20 @@ public func sgResolvedAppGroupIdentifier(base: String) -> String {
     sgResolvedGroupsLock.unlock()
     var result = preferred
     if FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: preferred) == nil {
-        let groups = sgProvisionedAppGroups().filter { !$0.contains("*") }
-        let ranked = groups.filter { $0.contains(base) } + groups.filter { !$0.contains(base) }
+        let lowerBase = base.lowercased()
+        let foreignMarkers = ["swiftgram", "telegram", "telegra.ph", "ph.telegra", "nicegram", "nekogram", "exteragram", "plus.messenger", "turrit"]
+        let groups = sgProvisionedAppGroups().filter { group in
+            let lower = group.lowercased()
+            if lower.contains("*") {
+                return false
+            }
+            if lower.contains(lowerBase) {
+                return true
+            }
+            return !foreignMarkers.contains(where: { lower.contains($0) && !lowerBase.contains($0) })
+        }
+        let own = groups.filter { $0.lowercased().contains(lowerBase) }
+        let ranked = own.isEmpty && groups.count == 1 ? groups : own
         if let found = ranked.first(where: { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) != nil }) {
             result = found
         }
