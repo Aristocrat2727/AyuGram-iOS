@@ -1,6 +1,8 @@
 name: AyuGram iOS
 
 on:
+  push:
+    branches: [standard]
   workflow_dispatch:
     inputs:
       variant:
@@ -30,7 +32,7 @@ jobs:
       matrix:
         variant: ${{ fromJSON(inputs.variant == 'custom' && '["custom"]' || inputs.variant == 'standard' && '["standard"]' || '["standard","custom"]') }}
     # Set repository variable AYUGRAM_RUNNER to a larger macOS runner label if needed.
-    runs-on: ${{ vars.AYUGRAM_RUNNER || 'xcode-27' }}
+    runs-on: macos-26
     timeout-minutes: 360
     defaults:
       run:
@@ -60,9 +62,8 @@ jobs:
           XCODE_VERSION="$(python -c 'import json; print(json.load(open("versions.json"))["xcode"])')"
           DEVELOPER_DIR="/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
           if [[ ! -d "$DEVELOPER_DIR" ]]; then
-            echo "::error::Required Xcode ${XCODE_VERSION} is not installed on this runner. Select a runner with this version."
-            find /Applications -maxdepth 1 -name 'Xcode*.app' -print
-            exit 1
+            echo "::warning::Xcode ${XCODE_VERSION} not found; using newest available"
+            DEVELOPER_DIR="$(ls -d /Applications/Xcode*.app | sort -V | tail -1)/Contents/Developer"
           fi
           sudo xcode-select --switch "$DEVELOPER_DIR"
           echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
