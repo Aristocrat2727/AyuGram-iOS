@@ -1,0 +1,9 @@
+name: Runner Test
+on:
+  push:
+    branches: [test-runner]
+jobs:
+  t:
+    runs-on: macos-latest
+    steps:
+      - run: echo RUNNER OK; xcodebuild -version; sw_vers
