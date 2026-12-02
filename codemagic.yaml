@@ -1,0 +1,34 @@
+workflows:
+  ayugram-ipa:
+    name: AyuGram IPA
+    max_build_duration: 115
+    environment:
+      xcode: latest
+      vars:
+        TELEGRAM_API_ID: 2040
+        APP_BUNDLE_ID: com.ayugram.unfree
+      node: 20
+    triggering:
+      events: []
+    scripts:
+      - name: System report
+        script: |
+          xcodebuild -version
+          sw_vers
+          df -h /
+      - name: Build via ayugram_ci.py
+        script: |
+          set -e
+          # codemagic macOS M2 arm machine — same as GitHub macos-latest runner type
+          python3 -u ci/ayugram_ci.py --source . --ci ci --output artifacts
+      - name: Copy IPA
+        script: |
+          set -e
+          mkdir -p /Users/builder/outputs
+          find artifacts -name '*.ipa' -exec cp {} /Users/builder/outputs/ \;
+          ls -la /Users/builder/outputs
+    artifacts:
+      - /Users/builder/outputs/*.ipa
+    publishing:
+      email:
+        recipients: []
