@@ -1,7 +1,6 @@
 import Foundation
 import SGSimpleSettings
 import SGSettingsUI
-import AyuGramEffects
 import UIKit
 import AsyncDisplayKit
 import Postbox
@@ -184,10 +183,6 @@ private final class PendingSwitchToChatLocation {
 }
 
 class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
-    private var ayuBackdrop: AyuGramBackdropView?
-    private var ayuNativeWallpaperAlpha: CGFloat {
-        return AyuGramAppearance.shared.showsConversations ? 0.0 : 1.0
-    }
     let context: AccountContext
     private(set) var chatLocation: ChatLocation
     private var chatLocationContextHolder: Atomic<ChatLocationContextHolder?>
@@ -380,7 +375,6 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     private var scheduledLayoutTransitionRequest: (Int, ContainedViewLayoutTransition)?
     
     private var panRecognizer: WindowPanRecognizer?
-    private var ayuGramBackgroundEffects: AyuGramChatBackgroundEffects?
     private let keyboardGestureRecognizerDelegate = WindowKeyboardGestureRecognizerDelegate()
     private var upperInputPositionBound: CGFloat?
     private var keyboardGestureBeginLocation: CGPoint?
@@ -514,12 +508,6 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             // A history embedded in a profile pane (Saved): the wallpaper is decoration there. The chat screen itself is
             // left as it is (its own pass).
             backgroundNode.accessibilityElementsHidden = true
-        }
-        switch chatPresentationInterfaceState.mode {
-        case .standard(.default), .standard(.previewing):
-            self.ayuGramBackgroundEffects = AyuGramChatBackgroundEffects(hostNode: backgroundNode)
-        default:
-            break
         }
         
         self.wrappingNode = SpaceWarpNodeImpl()
@@ -1128,14 +1116,6 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     
     override func didLoad() {
         super.didLoad()
-        let backdrop = AyuGramBackdropView(scope: .conversation)
-        backdrop.frame = self.backgroundNode.frame
-        backdrop.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        backdrop.overlayColor = self.chatPresentationInterfaceState.theme.chatList.backgroundColor
-        self.ayuBackdrop = backdrop
-        backdrop.visibilityChanged = { [weak self] enabled in self?.backgroundNode.alpha = enabled ? 0.0 : 1.0 }
-        self.contentContainerNode.contentNode.view.insertSubview(backdrop, at: 0)
-        backdrop.reload()
         
         let recognizer = WindowPanRecognizer(target: nil, action: nil)
         recognizer.cancelsTouchesInView = false
@@ -1146,21 +1126,18 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             guard let strongSelf = self else {
                 return
             }
-            strongSelf.ayuGramBackgroundTouchBegan(location: point)
             strongSelf.panGestureBegan(location: point)
         }
         recognizer.moved = { [weak self] point in
             guard let strongSelf = self else {
                 return
             }
-            strongSelf.ayuGramBackgroundTouchMoved(location: point)
             strongSelf.panGestureMoved(location: point)
         }
         recognizer.ended = { [weak self] point, velocity in
             guard let strongSelf = self else {
                 return
             }
-            strongSelf.ayuGramBackgroundEffects?.touchEnded()
             strongSelf.panGestureEnded(location: point, velocity: velocity)
         }
         self.panRecognizer = recognizer
@@ -1241,7 +1218,6 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     private var isInFocus: Bool = false
     func inFocusUpdated(isInFocus: Bool) {
         self.isInFocus = isInFocus
-        self.ayuGramBackgroundEffects?.updateIsVisible(isInFocus)
         
         if let inputNode = self.inputNode as? ChatEntityKeyboardInputNode {
             inputNode.simulateUpdateLayout(isVisible: isInFocus)
@@ -1487,9 +1463,6 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 containerNode.clipsToBounds = true
                 containerNode.cornerRadius = 26.0
                 containerNode.addSubnode(self.backgroundNode)
-                if let backdrop = self.ayuBackdrop {
-                    containerNode.view.insertSubview(backdrop, at: 0)
-                }
                 containerNode.addSubnode(self.historyNodeContainer)
                 self.contentContainerNode.isHidden = true
                 if let restrictedNode = self.restrictedNode {
@@ -1529,9 +1502,6 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 self.containerNode = nil
                 containerNode.removeFromSupernode()
                 self.contentContainerNode.contentNode.insertSubnode(self.backgroundNode, at: 0)
-                if let backdrop = self.ayuBackdrop {
-                    self.contentContainerNode.contentNode.view.insertSubview(backdrop, at: 0)
-                }
                 self.contentContainerNode.contentNode.insertSubnode(self.historyNodeContainer, aboveSubnode: self.backgroundNode)
                 if let restrictedNode = self.restrictedNode {
                     self.contentContainerNode.contentNode.insertSubnode(restrictedNode, aboveSubnode: self.historyNodeContainer)
@@ -2294,7 +2264,6 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         
         let wallpaperBounds = CGRect(x: 0.0, y: 0.0, width: layout.size.width - wrappingInsets.left - wrappingInsets.right, height: layout.size.height)
         
-        self.ayuBackdrop?.frame = wallpaperBounds
         transition.updateFrame(node: self.backgroundNode, frame: wallpaperBounds)
         
         var displayMode: WallpaperDisplayMode = .aspectFill
@@ -2302,7 +2271,6 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             displayMode = .aspectFit
         }
         self.backgroundNode.updateLayout(size: wallpaperBounds.size, displayMode: displayMode, transition: transition)
-        self.ayuGramBackgroundEffects?.updateLayout(size: wallpaperBounds.size)
 
         transition.updateBounds(node: self.historyNodeContainer, bounds: contentBounds)
         transition.updatePosition(node: self.historyNodeContainer, position: contentBounds.center)
@@ -3817,7 +3785,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 transition.updateAlpha(node: self.backgroundNode, alpha: 0.0)
             } else {
                 transition.updateAlpha(node: self.historyNode, alpha: 1.0)
-                transition.updateAlpha(node: self.backgroundNode, alpha: self.ayuNativeWallpaperAlpha)
+                transition.updateAlpha(node: self.backgroundNode, alpha: 1.0)
             }
         } else {
             if let inlineSearchResults = self.inlineSearchResults {
@@ -3842,7 +3810,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             self.inlineSearchResultsReady = false
             
             transition.updateAlpha(node: self.historyNode, alpha: 1.0)
-            transition.updateAlpha(node: self.backgroundNode, alpha: self.ayuNativeWallpaperAlpha)
+            transition.updateAlpha(node: self.backgroundNode, alpha: 1.0)
         }
         
         transition.updateAlpha(node: self.navigateButtons, alpha: showNavigateButtons ? 1.0 : 0.0)
@@ -4076,7 +4044,6 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             self.navigateButtons.update(theme: chatPresentationInterfaceState.theme, preferClearGlass: chatPresentationInterfaceState.preferredGlassType == .clear, dateTimeFormat: chatPresentationInterfaceState.dateTimeFormat, backgroundNode: self.backgroundNode)
             
             if themeUpdated {
-                self.ayuBackdrop?.overlayColor = chatPresentationInterfaceState.theme.chatList.backgroundColor
                 if case let .color(color) = self.chatPresentationInterfaceState.chatWallpaper, UIColor(rgb: color).isEqual(self.chatPresentationInterfaceState.theme.chat.inputPanel.panelBackgroundColorNoWallpaper) {
                     if AyuLegacyUI.isEnabled {
                         self.inputPanelBackgroundNode.updateColor(color: self.chatPresentationInterfaceState.theme.chat.inputPanel.panelBackgroundColorNoWallpaper, transition: .immediate)
@@ -4895,29 +4862,6 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         }
     }
     
-    private func ayuGramBackgroundTouchBegan(location: CGPoint) {
-        guard let effects = self.ayuGramBackgroundEffects, effects.handlesTouches else {
-            return
-        }
-        guard self.historyNode.alpha > 0.0, let hitView = self.view.hitTest(location, with: nil), hitView.isDescendant(of: self.historyNodeContainer.view) else {
-            return
-        }
-        var isEmptyBackground = true
-        self.historyNode.forEachVisibleMessageItemNode { itemNode in
-            if isEmptyBackground && itemNode.view.convert(itemNode.contentFrame(), to: self.view).contains(location) {
-                isEmptyBackground = false
-            }
-        }
-        effects.touchBegan(at: self.view.convert(location, to: self.backgroundNode.view), isEmptyBackground: isEmptyBackground)
-    }
-    
-    private func ayuGramBackgroundTouchMoved(location: CGPoint) {
-        guard let effects = self.ayuGramBackgroundEffects, effects.handlesTouches else {
-            return
-        }
-        effects.touchMoved(to: self.view.convert(location, to: self.backgroundNode.view))
-    }
-    
     private func panGestureBegan(location: CGPoint) {
         // A new touch sequence: whatever the previous one did to the input node is no longer "current".
         // Cleared BEFORE the guards below, so a sequence that never becomes an input-node drag still
@@ -5396,7 +5340,6 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         if let textInputPanelNode = self.textInputPanelNode {
             effectivePresentationInterfaceState = effectivePresentationInterfaceState.updatedInterfaceState { $0.withUpdatedEffectiveInputState(textInputPanelNode.inputTextState) }
         }
-        AyuGramEffectsView.shared?.celebrateIfNeeded(text: effectivePresentationInterfaceState.interfaceState.effectiveInputState.inputText.string)
         
         if let _ = effectivePresentationInterfaceState.interfaceState.editMessage, effectivePresentationInterfaceState.interfaceState.postSuggestionState == nil {
             self.interfaceInteraction?.editMessage()

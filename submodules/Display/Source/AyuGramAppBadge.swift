@@ -161,61 +161,7 @@ public func ayuGramAppBadgeImage(style: String, scale: CGFloat) -> UIImage {
 }
 
 func ayuGramAppBadgeImage() -> UIImage {
-    let personal = AyuGramPersonalization.shared.settings
-    if personal.appBadgeEnabled {
-        return ayuGramCustomAppBadgeImage(personal, scale: 0)
-    }
     return ayuGramAppBadgeImage(style: UserDefaults.standard.string(forKey: "customAppBadge") ?? "", scale: 0)
-}
-
-public func ayuGramCustomAppBadgeImage(_ settings: AyuGramPersonalizationSettings, scale: CGFloat) -> UIImage {
-    let text = String(settings.appBadgeText.prefix(18)) as NSString
-    let textColor: UIColor = settings.appBadgeDarkText ? UIColor(white: 0.08, alpha: 1.0) : .white
-    let attributes: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 13, weight: .semibold), .foregroundColor: textColor]
-    let textSize = text.length == 0 ? CGSize() : text.size(withAttributes: attributes)
-    var picture: UIImage?
-    if settings.appBadgeShowsIcon, let url = AyuGramPersonalization.shared.appBadgeImageURL {
-        picture = UIImage(contentsOfFile: url.path)
-    }
-    let hasIcon = settings.appBadgeShowsIcon
-    let iconWidth: CGFloat = hasIcon ? 17.0 : 0.0
-    var width: CGFloat = 8.0 + iconWidth + 8.0
-    if text.length > 0 {
-        width = (hasIcon ? 7.0 + iconWidth + 4.0 : 10.0) + ceil(textSize.width) + 10.0
-    }
-    let base = CGSize(width: max(31.0, width), height: 23)
-    let format = UIGraphicsImageRendererFormat.preferred()
-    if scale > 0 {
-        format.scale = scale
-    }
-    return UIGraphicsImageRenderer(size: base, format: format).image { renderer in
-        let context = renderer.cgContext
-        let capsule = UIBezierPath(roundedRect: CGRect(origin: .zero, size: base), cornerRadius: base.height / 2)
-        context.saveGState()
-        capsule.addClip()
-        let colors = [ayuHexColor(settings.appBadgeTop).cgColor, ayuHexColor(settings.appBadgeBottom).cgColor] as CFArray
-        if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: nil) {
-            context.drawLinearGradient(gradient, start: CGPoint(x: 0, y: 0), end: CGPoint(x: base.width, y: base.height), options: [])
-        }
-        context.restoreGState()
-        if hasIcon {
-            let iconRect = CGRect(x: text.length > 0 ? 7.0 : (base.width - 17.0) / 2.0, y: 3, width: 17, height: 17)
-            if let picture {
-                context.saveGState()
-                UIBezierPath(ovalIn: iconRect).addClip()
-                let side = min(picture.size.width, picture.size.height)
-                let ratio = 17.0 / max(1.0, side)
-                let drawSize = CGSize(width: picture.size.width * ratio, height: picture.size.height * ratio)
-                picture.draw(in: CGRect(x: iconRect.midX - drawSize.width / 2.0, y: iconRect.midY - drawSize.height / 2.0, width: drawSize.width, height: drawSize.height))
-                context.restoreGState()
-            } else {
-                ayuPlane(iconRect, foreground: textColor, secondary: textColor.withAlphaComponent(0.7))
-            }
-        }
-        if text.length > 0 {
-            text.draw(at: CGPoint(x: hasIcon ? 28.0 : 10.0, y: (base.height - textSize.height) / 2), withAttributes: attributes)
-        }
-    }
 }
 
 public func ayuGramSettingsIcon() -> UIImage {

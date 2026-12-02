@@ -11,9 +11,7 @@ public final class ContextMenuCooldown {
         if AyuLegacyUI.isEnabled {
             return 0.0
         }
-        if #available(iOS 27.0, *) {
-            return 1.0
-        } else if #available(iOS 26.0, *) {
+        if #available(iOS 26.0, *) {
             return 1.2
         } else {
             return 0.0

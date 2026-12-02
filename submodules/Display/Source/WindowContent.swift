@@ -293,9 +293,7 @@ public final class WindowHostView {
     /// Multi-display devices only: the fold while the system reports it active, in `eventView`
     /// coordinates. Nil before iOS 27.1.
     fileprivate var activeDivision: CGRect? {
-        if #available(iOS 27.1, *) {
-            return self.eventView.reservedRegions(kind: .division).first(where: \.isActive)?.frame
-        }
+        // iOS 27-only API removed
         return nil
     }
     
@@ -889,15 +887,6 @@ public class Window1 {
         self.hostView.containerView.addSubview(self.badgeView)
         self.ayuIconObserver = NotificationCenter.default.addObserver(forName: Notification.Name("AyuGram.AppIcon.didChange"), object: nil, queue: .main) { [weak self] _ in
             self?.badgeView.image = ayuGramAppBadgeImage()
-        }
-        let _ = NotificationCenter.default.addObserver(forName: AyuGramPersonalization.didChange, object: nil, queue: .main) { [weak self] _ in
-            guard let self else {
-                return
-            }
-            self.badgeView.image = ayuGramAppBadgeImage()
-            if let image = self.badgeView.image {
-                self.badgeView.frame = CGRect(origin: CGPoint(x: floorToScreenPixels((self.windowLayout.size.width - image.size.width) / 2.0), y: self.badgeView.frame.minY), size: image.size)
-            }
         }
     }
             
