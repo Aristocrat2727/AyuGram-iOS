@@ -605,11 +605,8 @@ public class GlassBackgroundView: UIView {
         if isDark {
             return (0.0, 0.874)
         }
-        if #available(iOS 27.0, *) {
-            return (0.125, 1.0)
-        } else {
-            return (0.22, 1.0)
-        }
+        // iOS 27 branch removed
+        return (0.22, 1.0)
     }
 
     public override init(frame: CGRect) {

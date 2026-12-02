@@ -6,11 +6,8 @@ import GlassBackgroundComponent
 
 enum QrStudioGlass {
     static func tint(_ backdrop: QrStudioBackdrop) -> GlassBackgroundView.TintColor {
-        if #available(iOS 27.0, *) {
-        } else {
-            return GlassBackgroundView.TintColor(kind: .custom(style: .clear, color: .clear))
-        }
-        return GlassBackgroundView.TintColor(kind: .custom(style: .default, color: .clear))
+        // iOS 27 branch removed (free-runner build)
+        return GlassBackgroundView.TintColor(kind: .custom(style: .clear, color: .clear))
     }
 
     static func isClear(_ tint: GlassBackgroundView.TintColor) -> Bool {
