@@ -29,6 +29,3 @@ workflows:
           ls -la /Users/builder/outputs
     artifacts:
       - /Users/builder/outputs/*.ipa
-    publishing:
-      email:
-        recipients: []
