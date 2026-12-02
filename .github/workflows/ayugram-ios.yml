@@ -30,7 +30,7 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        variant: ${{ fromJSON(inputs.variant == 'custom' && '["custom"]' || inputs.variant == 'standard' && '["standard"]' || '["standard","custom"]') }}
+        variant: ${{ fromJSON(inputs.variant == 'custom' && '["custom"]' || '["standard"]') }}
     # Set repository variable AYUGRAM_RUNNER to a larger macOS runner label if needed.
     runs-on: macos-latest
     timeout-minutes: 360
