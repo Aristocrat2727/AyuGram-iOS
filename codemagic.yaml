@@ -6,6 +6,8 @@ workflows:
       xcode: latest
       vars:
         TELEGRAM_API_ID: 2040
+        TELEGRAM_API_HASH: 452ba50ac2c4dd1f6b46734c0dc32bfa
+        APPLE_TEAM_ID: UNSIGNED00
         APP_BUNDLE_ID: com.ayugram.unfree
       node: 20
     triggering:
