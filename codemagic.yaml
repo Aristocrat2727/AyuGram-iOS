@@ -12,7 +12,16 @@ workflows:
       node: 20
     triggering:
       events: []
+    cache:
+      cache_paths:
+        - ~/bazel-cache
     scripts:
+      - name: Restore bazel cache
+        script: |
+          set -e
+          mkdir -p ~/bazel-cache
+          # CI script uses --disk_cache if env set
+          echo "cache dir ready"
       - name: System report
         script: |
           xcodebuild -version
@@ -31,7 +40,8 @@ workflows:
       - name: Build via ayugram_ci.py
         script: |
           set -e
-          # codemagic macOS M2 arm machine — same as GitHub macos-latest runner type
+          # persistent bazel disk cache to fit in 120-min free limit
+          echo 'build --disk_cache=/Users/builder/bazel-cache' >> .bazelrc
           python3 -u ci/ayugram_ci.py --source . --ci ci --output artifacts
       - name: Copy IPA
         script: |
