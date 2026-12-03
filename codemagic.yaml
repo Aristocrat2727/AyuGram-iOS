@@ -18,6 +18,16 @@ workflows:
           xcodebuild -version
           sw_vers
           df -h /
+      - name: Install Metal toolchain
+        script: |
+          set -e
+          xcrun metal --version || true
+          xcodebuild -downloadComponent MetalToolchain
+          for attempt in $(seq 1 60); do
+            if xcrun metal --version; then break; fi
+            sleep 5
+          done
+          xcrun metal --version
       - name: Build via ayugram_ci.py
         script: |
           set -e
