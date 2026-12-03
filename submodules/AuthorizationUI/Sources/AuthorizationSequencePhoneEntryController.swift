@@ -152,10 +152,7 @@ public final class AuthorizationSequencePhoneEntryController: ViewController, MF
         let signal: Signal<Never, SGSessionImportError> = Signal { _ in
             do {
                 let imported = try SGSessionImport.importSession(atPath: url.path)
-                guard let sharedContext = self.sharedContext as? SharedAccountContextImpl else {
-                    return .complete()
-                }
-                return SGSessionImport.installSession(imported, accountManager: sharedContext.accountManager, userIdOverride: userIdOverride)
+                return SGSessionImport.installSession(imported, accountManager: self.sharedContext.accountManager, userIdOverride: userIdOverride)
                     |> mapError { error -> SGSessionImportError in error }
             } catch let error as SGSessionImportError {
                 return .fail(error)
