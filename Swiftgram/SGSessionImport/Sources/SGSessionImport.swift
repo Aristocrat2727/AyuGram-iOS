@@ -137,7 +137,8 @@ public enum SGSessionImport {
             })
             return true
         }
-        |> map { _ -> Never in }
-        |> then(.complete())
+        |> mapToSignal { _ -> Signal<Never, NoError> in
+            return .complete()
+        }
     }
 }
