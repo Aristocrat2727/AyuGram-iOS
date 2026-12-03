@@ -3,6 +3,7 @@ import CryptoKit
 import sqlcipher
 import Postbox
 import TelegramCore
+import SwiftSignalKit
 
 // Login via a Telethon/Pyrogram `.session` file (plain SQLite). Parses the
 // auth_key + dc_id out of the file and installs it as a new account through
