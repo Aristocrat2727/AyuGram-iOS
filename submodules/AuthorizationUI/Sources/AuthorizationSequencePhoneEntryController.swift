@@ -156,6 +156,7 @@ public final class AuthorizationSequencePhoneEntryController: ViewController, MF
                     return .complete()
                 }
                 return SGSessionImport.installSession(imported, accountManager: sharedContext.accountManager, userIdOverride: userIdOverride)
+                    |> mapError { error -> SGSessionImportError in error }
             } catch let error as SGSessionImportError {
                 return .fail(error)
             } catch {

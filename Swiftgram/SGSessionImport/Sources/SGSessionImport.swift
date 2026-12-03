@@ -109,7 +109,7 @@ public enum SGSessionImport {
         _ imported: SGImportedSession,
         accountManager: AccountManager<TelegramAccountManagerTypes>,
         userIdOverride: Int64?
-    ) -> Signal<Never, SGSessionImportError> {
+    ) -> Signal<Never, NoError> {
         let peerIdRaw = userIdOverride ?? imported.userId ?? 0
         let keyId = authKeyId(for: imported.authKey)
         let backup = AccountBackupData(
@@ -137,8 +137,7 @@ public enum SGSessionImport {
             })
             return true
         }
-        |> mapToSignal { _ -> Signal<Never, SGSessionImportError> in
-            return .complete()
-        }
+        |> map { _ -> Never in }
+        |> then(.complete())
     }
 }
