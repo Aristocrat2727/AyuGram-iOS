@@ -19,6 +19,7 @@ sgdeps = [
     "//Swiftgram/SGPayWall:SGPayWall",
     "//Swiftgram/SGProUI:SGProUI",
     "//Swiftgram/SGKeychainBackupManager:SGKeychainBackupManager",
+    "//Swiftgram/SGSessionImport:SGSessionImport",
     "//Swiftgram/SGGHSettings:SGGHSettings",
     # "//Swiftgram/SGContentAnalysis:SGContentAnalysis"
 ]

@@ -13,8 +13,9 @@ import PhoneNumberFormat
 import DebugSettingsUI
 import MessageUI
 import AuthenticationServices
+import SGSessionImport
 
-public final class AuthorizationSequencePhoneEntryController: ViewController, MFMailComposeViewControllerDelegate, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
+public final class AuthorizationSequencePhoneEntryController: ViewController, MFMailComposeViewControllerDelegate, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding, UIDocumentPickerDelegate {
     private var controllerNode: AuthorizationSequencePhoneEntryControllerNode {
         return self.displayNode as! AuthorizationSequencePhoneEntryControllerNode
     }
@@ -92,6 +93,8 @@ public final class AuthorizationSequencePhoneEntryController: ViewController, MF
         
         if !otherAccountPhoneNumbers.1.isEmpty {
             self.navigationItem.leftBarButtonItem = UIBarButtonItem(title: "___close", style: .plain, target: self, action: #selector(self.cancelPressed))
+        } else {
+            self.navigationItem.leftBarButtonItem = UIBarButtonItem(title: ".session", style: .plain, target: self, action: #selector(self.sessionImportPressed))
         }
         
         if let countriesConfiguration {
@@ -109,6 +112,66 @@ public final class AuthorizationSequencePhoneEntryController: ViewController, MF
     
     @objc private func cancelPressed() {
         self.back()
+    }
+    
+    @objc private func sessionImportPressed() {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.data], asCopy: true)
+        picker.allowsMultipleSelection = false
+        picker.delegate = self
+        self.present(picker, animated: true, completion: nil)
+    }
+    
+    public func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        guard let url = urls.first else { return }
+        self.handleSessionFile(url: url)
+    }
+    
+    private func handleSessionFile(url: URL) {
+        let alertTitle = "Import .session"
+        let textController = UIAlertController(title: alertTitle, message: "Enter your user ID (Telegram account id number, digits only). Leave empty only for Pyrogram sessions that carry it.", preferredStyle: .alert)
+        textController.addTextField { field in
+            field.placeholder = "user id (e.g. 8246370583)"
+            field.keyboardType = .numberPad
+        }
+        textController.addAction(UIAlertAction(title: "Import", style: .default, handler: { [weak self] _ in
+            let uidText = (textController.textFields?.first?.text ?? "").trimmingCharacters(in: .whitespaces)
+            guard let uid = Int64(uidText), uid > 0 else {
+                let alert = UIAlertController(title: "User ID required", message: "Enter the numeric Telegram user ID of the account this .session belongs to.", preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: "OK", style: .default, handler: nil))
+                self?.present(alert, animated: true, completion: nil)
+                return
+            }
+            self?.importSession(atUrl: url, userIdOverride: uid)
+        }))
+        textController.addAction(UIAlertAction(title: "Cancel", style: .cancel, handler: nil))
+        self.present(textController, animated: true, completion: nil)
+    }
+    
+    private func importSession(atUrl url: URL, userIdOverride: Int64?) {
+        self.controllerNode.inProgress = true
+        let signal: Signal<Never, SGSessionImportError> = Signal { _ in
+            do {
+                let imported = try SGSessionImport.importSession(atPath: url.path)
+                guard let sharedContext = self.sharedContext as? SharedAccountContextImpl else {
+                    return .complete()
+                }
+                return SGSessionImport.installSession(imported, accountManager: sharedContext.accountManager, userIdOverride: userIdOverride)
+            } catch let error as SGSessionImportError {
+                return .fail(error)
+            } catch {
+                return .fail(SGSessionImportError.cannotOpen("unexpected"))
+            }
+        }
+        let _ = (signal |> deliverOnMainQueue).start(error: { [weak self] error in
+            guard let self = self else { return }
+            self.controllerNode.inProgress = false
+            let alert = UIAlertController(title: "Import failed", message: error.description, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "OK", style: .default, handler: nil))
+            self.present(alert, animated: true, completion: nil)
+        }, completed: { [weak self] in
+            // record installed; the shared context will pick it up and open it authorized
+            self?.dismiss(animated: false, completion: nil)
+        })
     }
     
     func updateNavigationItems() {

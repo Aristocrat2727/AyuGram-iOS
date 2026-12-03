@@ -23,6 +23,7 @@ swift_library(
         "//submodules/Markdown:Markdown",
         "//submodules/TelegramPresentationData:TelegramPresentationData",
         "//submodules/AccountContext:AccountContext",
+        "//Swiftgram/SGSessionImport:SGSessionImport",
         "//submodules/CountrySelectionUI:CountrySelectionUI",
         "//submodules/PhoneNumberFormat:PhoneNumberFormat",
         "//submodules/LegacyComponents:LegacyComponents",
