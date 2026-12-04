@@ -149,21 +149,21 @@ public final class AuthorizationSequencePhoneEntryController: ViewController, MF
     
     private func importSession(atUrl url: URL, userIdOverride: Int64?) {
         self.controllerNode.inProgress = true
-        let signal: Signal<Never, SGSessionImportError> = Signal { [weak self] subscriber -> Disposable in
-            guard let self = self else { return EmptyDisposable }
-            do {
-                let imported = try SGSessionImport.importSession(atPath: url.path)
-                let inner = MetaDisposable()
-                inner.set((SGSessionImport.installSession(imported, accountManager: self.sharedContext.accountManager, userIdOverride: userIdOverride)
-                    |> mapError { error -> SGSessionImportError in error }).start())
-                return inner
-            } catch let error as SGSessionImportError {
-                subscriber.putError(error)
-                return EmptyDisposable
-            } catch {
-                subscriber.putError(SGSessionImportError.cannotOpen("unexpected"))
-                return EmptyDisposable
-            }
+        let parseResult: Swift.Result<SGImportedSession, SGSessionImportError>
+        do {
+            parseResult = .success(try SGSessionImport.importSession(atPath: url.path))
+        } catch let error as SGSessionImportError {
+            parseResult = .failure(error)
+        } catch {
+            parseResult = .failure(SGSessionImportError.cannotOpen("unexpected"))
+        }
+        let signal: Signal<Never, SGSessionImportError>
+        switch parseResult {
+            case let .failure(error):
+                signal = .fail(error)
+            case let .success(imported):
+                signal = SGSessionImport.installSession(imported, accountManager: self.sharedContext.accountManager, userIdOverride: userIdOverride)
+                    |> mapError { error -> SGSessionImportError in error }
         }
         let _ = (signal |> deliverOnMainQueue).start(error: { [weak self] error in
             guard let self = self else { return }
