@@ -172,8 +172,9 @@ public final class AuthorizationSequencePhoneEntryController: ViewController, MF
             alert.addAction(UIAlertAction(title: "OK", style: .default, handler: nil))
             self.present(alert, animated: true, completion: nil)
         }, completed: { [weak self] in
-            // record installed; the shared context will pick it up and open it authorized
-            self?.dismiss(animated: false, completion: nil)
+            // record installed; SharedAccountContext switches primary and dismisses
+            // the auth window itself — do not dismiss here (was causing a black screen)
+            self?.controllerNode.inProgress = false
         })
     }
     

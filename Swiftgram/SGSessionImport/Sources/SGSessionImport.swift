@@ -135,6 +135,9 @@ public enum SGSessionImport {
                     temporarySessionId: nil
                 )
             })
+            // Drop the login-flow auth record: otherwise the unauthorized window
+            // stays up (black screen) while the new account becomes the primary.
+            transaction.removeAuth()
             return true
         }
         |> mapToSignal { _ -> Signal<Never, NoError> in
