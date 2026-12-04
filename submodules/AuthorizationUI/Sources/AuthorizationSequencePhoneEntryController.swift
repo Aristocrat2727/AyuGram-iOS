@@ -150,7 +150,7 @@ public final class AuthorizationSequencePhoneEntryController: ViewController, MF
     private func importSession(atUrl url: URL, userIdOverride: Int64?) {
         self.controllerNode.inProgress = true
         let signal: Signal<Never, SGSessionImportError> = Signal { [weak self] subscriber -> Disposable in
-            guard let self = self else { return .none() }
+            guard let self = self else { return EmptyDisposable }
             do {
                 let imported = try SGSessionImport.importSession(atPath: url.path)
                 let inner = MetaDisposable()
@@ -159,10 +159,10 @@ public final class AuthorizationSequencePhoneEntryController: ViewController, MF
                 return inner
             } catch let error as SGSessionImportError {
                 subscriber.putError(error)
-                return .none()
+                return EmptyDisposable
             } catch {
                 subscriber.putError(SGSessionImportError.cannotOpen("unexpected"))
-                return .none()
+                return EmptyDisposable
             }
         }
         let _ = (signal |> deliverOnMainQueue).start(error: { [weak self] error in
