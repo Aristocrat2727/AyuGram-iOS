@@ -164,19 +164,7 @@ public enum SGSessionImport {
         backup: AccountBackupData,
         attempt: Int
     ) -> Signal<Never, NoError> {
-        let request: Signal<[Api.User], MTRpcError> = network.request(Api.functions.users.getUsers(id: [.inputUserSelf]))
-        let fetchUser: Signal<TelegramUser?, NoError> = request
-        |> map { users -> TelegramUser? in
-            for user in users {
-                if case let .user(data) = user {
-                    return TelegramUser(user: .user(data))
-                }
-            }
-            return nil
-        }
-        |> `catch` { _ -> Signal<TelegramUser?, NoError> in
-            return .single(nil)
-        }
+        let fetchUser: Signal<TelegramUser?, NoError> = _internal_sessionImportFetchSelf(network: network)
         return fetchUser
         |> mapToSignal { user -> Signal<Never, NoError> in
             guard let user = user else {
@@ -192,7 +180,7 @@ public enum SGSessionImport {
             // Fix the account state with the true peerId (the provisional one
             // from the prompt or the Pyrogram row may be wrong/stale).
             return accountManager.transaction { transaction -> Bool in
-                transaction.updateRecord(accountId, { record in
+                transaction.updateRecord(accountId, { record -> AccountRecord<TelegramAccountManagerTypes.Attribute> in
                     var attributes = record.attributes
                     attributes.removeAll { attribute in
                         if case .backupData = attribute { return true }
