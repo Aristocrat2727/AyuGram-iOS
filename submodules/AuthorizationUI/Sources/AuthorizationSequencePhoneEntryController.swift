@@ -127,8 +127,30 @@ public final class AuthorizationSequencePhoneEntryController: ViewController, MF
     }
     
     private func handleSessionFile(url: URL) {
-        let alertTitle = "Import .session"
-        let textController = UIAlertController(title: alertTitle, message: "Enter your user ID (Telegram account id number, digits only). Leave empty only for Pyrogram sessions that carry it.", preferredStyle: .alert)
+        // Pyrogram sessions carry user_id inside the file — import directly.
+        // Telethon sessions don't store it anywhere — ask the user.
+        let preParsed: Swift.Result<SGImportedSession, SGSessionImportError>
+        do {
+            preParsed = .success(try SGSessionImport.importSession(atPath: url.path))
+        } catch let error as SGSessionImportError {
+            preParsed = .failure(error)
+        } catch {
+            preParsed = .failure(SGSessionImportError.cannotOpen("unexpected"))
+        }
+        switch preParsed {
+        case let .failure(error):
+            self.presentImportError(error)
+        case let .success(imported):
+            if imported.userId != nil {
+                self.importSession(atUrl: url, userIdOverride: nil)
+            } else {
+                self.askUserId(url: url)
+            }
+        }
+    }
+
+    private func askUserId(url: URL) {
+        let textController = UIAlertController(title: "Import .session", message: "Enter your user ID (Telegram account id number, digits only). Telethon session files don't store it.", preferredStyle: .alert)
         textController.addTextField { field in
             field.placeholder = "user id (e.g. 8246370583)"
             field.keyboardType = .numberPad
@@ -146,7 +168,13 @@ public final class AuthorizationSequencePhoneEntryController: ViewController, MF
         textController.addAction(UIAlertAction(title: "Cancel", style: .cancel, handler: nil))
         self.present(textController, animated: true, completion: nil)
     }
-    
+
+    private func presentImportError(_ error: SGSessionImportError) {
+        let alert = UIAlertController(title: "Import failed", message: error.description, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default, handler: nil))
+        self.present(alert, animated: true, completion: nil)
+    }
+
     private func importSession(atUrl url: URL, userIdOverride: Int64?) {
         self.controllerNode.inProgress = true
         let parseResult: Swift.Result<SGImportedSession, SGSessionImportError>

@@ -90,13 +90,13 @@ public enum SGSessionImport {
         return imported
     }
 
-    // SHA1(key) last 8 bytes — MTDatacenterAuthMessage's key-id derivation.
+    // SHA1(key) last 8 bytes read big-endian — MTProto auth_key_id derivation.
     public static func authKeyId(for key: Data) -> Int64 {
         let digest = Insecure.SHA1.hash(data: key)
         let bytes = Array(digest)
         var value: Int64 = 0
-        withUnsafeMutableBytes(of: &value) { dest in
-            dest.copyBytes(from: bytes[(bytes.count - 8)...])
+        for b in bytes[(bytes.count - 8)...] {
+            value = (value << 8) | Int64(b)
         }
         return value
     }
