@@ -4,8 +4,6 @@ workflows:
     max_build_duration: 115
     environment:
       xcode: latest
-      # Not a Flutter project — skip pubspec/Flutter dependency phases entirely.
-      flutter: none
       vars:
         TELEGRAM_API_ID: 2040
         TELEGRAM_API_HASH: 452ba50ac2c4dd1f6b46734c0dc32bfa
