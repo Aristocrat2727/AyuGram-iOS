@@ -1,5 +1,6 @@
 import Foundation
 import SwiftSignalKit
+internal import TelegramApi
 
 // Public wrapper for the session-import flow: fetches the authorized user's
 // own profile via users.getUsers(.inputUserSelf) over the given network.
