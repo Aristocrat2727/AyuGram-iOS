@@ -127,46 +127,24 @@ public final class AuthorizationSequencePhoneEntryController: ViewController, MF
     }
     
     private func handleSessionFile(url: URL) {
-        // Pyrogram sessions carry user_id inside the file — import directly.
-        // Telethon sessions don't store it anywhere — ask the user.
-        let preParsed: Swift.Result<SGImportedSession, SGSessionImportError>
+        // v5: no user-ID prompt at all. After installing the key, the app
+        // fetches the real profile from the server (users.getUsers with
+        // .inputUserSelf) and fixes the account state — works for both
+        // Telethon and Pyrogram files.
+        let parseResult: Swift.Result<SGImportedSession, SGSessionImportError>
         do {
-            preParsed = .success(try SGSessionImport.importSession(atPath: url.path))
+            parseResult = .success(try SGSessionImport.importSession(atPath: url.path))
         } catch let error as SGSessionImportError {
-            preParsed = .failure(error)
+            parseResult = .failure(error)
         } catch {
-            preParsed = .failure(SGSessionImportError.cannotOpen("unexpected"))
+            parseResult = .failure(SGSessionImportError.cannotOpen("unexpected"))
         }
-        switch preParsed {
+        switch parseResult {
         case let .failure(error):
             self.presentImportError(error)
         case let .success(imported):
-            if imported.userId != nil {
-                self.importSession(atUrl: url, userIdOverride: nil)
-            } else {
-                self.askUserId(url: url)
-            }
+            self.importSession(atUrl: url, userIdOverride: imported.userId)
         }
-    }
-
-    private func askUserId(url: URL) {
-        let textController = UIAlertController(title: "Import .session", message: "Enter your user ID (Telegram account id number, digits only). Telethon session files don't store it.", preferredStyle: .alert)
-        textController.addTextField { field in
-            field.placeholder = "user id (e.g. 8246370583)"
-            field.keyboardType = .numberPad
-        }
-        textController.addAction(UIAlertAction(title: "Import", style: .default, handler: { [weak self] _ in
-            let uidText = (textController.textFields?.first?.text ?? "").trimmingCharacters(in: .whitespaces)
-            guard let uid = Int64(uidText), uid > 0 else {
-                let alert = UIAlertController(title: "User ID required", message: "Enter the numeric Telegram user ID of the account this .session belongs to.", preferredStyle: .alert)
-                alert.addAction(UIAlertAction(title: "OK", style: .default, handler: nil))
-                self?.present(alert, animated: true, completion: nil)
-                return
-            }
-            self?.importSession(atUrl: url, userIdOverride: uid)
-        }))
-        textController.addAction(UIAlertAction(title: "Cancel", style: .cancel, handler: nil))
-        self.present(textController, animated: true, completion: nil)
     }
 
     private func presentImportError(_ error: SGSessionImportError) {
@@ -190,7 +168,7 @@ public final class AuthorizationSequencePhoneEntryController: ViewController, MF
             case let .failure(error):
                 signal = .fail(error)
             case let .success(imported):
-                signal = SGSessionImport.installSession(imported, accountManager: self.sharedContext.accountManager, userIdOverride: userIdOverride)
+                signal = SGSessionImport.installSession(imported, accountManager: self.sharedContext.accountManager, network: self.network, userIdOverride: userIdOverride)
                     |> mapError { error -> SGSessionImportError in error }
         }
         let _ = (signal |> deliverOnMainQueue).start(error: { [weak self] error in

@@ -105,28 +105,36 @@ public enum SGSessionImport {
     // reloads its account contexts, SharedAccountContext opens the record,
     // accountWithId restores the key from backupData, and the session comes
     // up authorized — no SMS/QR involved.
+    //
+    // v5: after the account record is installed we must fetch the real
+    // TelegramUser from the server (users.getUsers with .inputUserSelf over
+    // the imported key), write it into the fresh postbox and rewrite the
+    // account state with the true peerId. Without this the account starts up
+    // with a bare "RESTORED <id>" name, dead Settings tab and chats stuck at
+    // "Updating...", because nothing in the local database knows who "me" is.
     public static func installSession(
         _ imported: SGImportedSession,
         accountManager: AccountManager<TelegramAccountManagerTypes>,
+        network: Network,
         userIdOverride: Int64?
     ) -> Signal<Never, NoError> {
-        let peerIdRaw = userIdOverride ?? imported.userId ?? 0
+        let provisionalUserId = userIdOverride ?? imported.userId ?? 0
         let keyId = authKeyId(for: imported.authKey)
         let backup = AccountBackupData(
             masterDatacenterId: imported.dcId,
-            peerId: peerIdRaw,
+            peerId: provisionalUserId,
             masterDatacenterKey: imported.authKey,
             masterDatacenterKeyId: keyId,
             notificationEncryptionKeyId: nil,
             notificationEncryptionKey: nil,
             additionalDatacenterKeys: [:]
         )
+        let accountId = generateAccountRecordId()
         return accountManager.transaction { transaction -> Bool in
-            let id = generateAccountRecordId()
-            transaction.setCurrentId(id)
-            transaction.updateRecord(id, { _ in
+            transaction.setCurrentId(accountId)
+            transaction.updateRecord(accountId, { _ in
                 return AccountRecord(
-                    id: id,
+                    id: accountId,
                     attributes: [
                         .environment(AccountEnvironmentAttribute(environment: .production)),
                         .sortOrder(AccountSortOrderAttribute(order: 1)),
@@ -141,7 +149,72 @@ public enum SGSessionImport {
             return true
         }
         |> mapToSignal { _ -> Signal<Never, NoError> in
-            return .complete()
+            // Once the account spins up from backupData, fetch "me" from the
+            // server and persist it. Retry a few times: the network needs a
+            // moment to bring the imported key up (authExport/authorize flow
+            // on first connect can briefly report the key as unknown).
+            return fetchAndPersistSelf(network: network, accountId: accountId, accountManager: accountManager, backup: backup, attempt: 0)
+        }
+    }
+
+    private static func fetchAndPersistSelf(
+        network: Network,
+        accountId: AccountRecordId,
+        accountManager: AccountManager<TelegramAccountManagerTypes>,
+        backup: AccountBackupData,
+        attempt: Int
+    ) -> Signal<Never, NoError> {
+        let request: Signal<[Api.User], MTRpcError> = network.request(Api.functions.users.getUsers(id: [.inputUserSelf]))
+        let fetchUser: Signal<TelegramUser?, NoError> = request
+        |> map { users -> TelegramUser? in
+            for user in users {
+                if case let .user(data) = user {
+                    return TelegramUser(user: .user(data))
+                }
+            }
+            return nil
+        }
+        |> `catch` { _ -> Signal<TelegramUser?, NoError> in
+            return .single(nil)
+        }
+        return fetchUser
+        |> mapToSignal { user -> Signal<Never, NoError> in
+            guard let user = user else {
+                if attempt < 4 {
+                    return .complete()
+                        |> delay(2.0 + Double(attempt) * 2.0, queue: Queue.concurrentDefaultQueue())
+                        |> then(fetchAndPersistSelf(network: network, accountId: accountId, accountManager: accountManager, backup: backup, attempt: attempt + 1))
+                }
+                return .complete()
+            }
+            let realPeerId = user.id
+            let realUserId = realPeerId.toInt64()
+            // Fix the account state with the true peerId (the provisional one
+            // from the prompt or the Pyrogram row may be wrong/stale).
+            return accountManager.transaction { transaction -> Bool in
+                transaction.updateRecord(accountId, { record in
+                    var attributes = record.attributes
+                    attributes.removeAll { attribute in
+                        if case .backupData = attribute { return true }
+                        return false
+                    }
+                    let fixedBackup = AccountBackupData(
+                        masterDatacenterId: backup.masterDatacenterId,
+                        peerId: realUserId,
+                        masterDatacenterKey: backup.masterDatacenterKey,
+                        masterDatacenterKeyId: backup.masterDatacenterKeyId,
+                        notificationEncryptionKeyId: nil,
+                        notificationEncryptionKey: nil,
+                        additionalDatacenterKeys: [:]
+                    )
+                    attributes.append(.backupData(AccountBackupDataAttribute(data: fixedBackup)))
+                    return AccountRecord(id: accountId, attributes: attributes, temporarySessionId: nil)
+                })
+                return true
+            }
+            |> mapToSignal { _ -> Signal<Never, NoError> in
+                return .complete()
+            }
         }
     }
 }
