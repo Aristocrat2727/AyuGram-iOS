@@ -181,7 +181,7 @@ public enum SGSessionImport {
             // from the prompt or the Pyrogram row may be wrong/stale).
             return accountManager.transaction { transaction -> Bool in
                 transaction.updateRecord(accountId, { record -> AccountRecord<TelegramAccountManagerTypes.Attribute> in
-                    var attributes = record.attributes
+                    var attributes = record?.attributes ?? []
                     attributes.removeAll { attribute in
                         if case .backupData = attribute { return true }
                         return false
